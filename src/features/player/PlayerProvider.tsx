@@ -19,6 +19,7 @@ interface PlayerState {
   isPlaying: boolean;
   currentTime: number;
   duration: number;
+  playbackError: string | null;
   setQueue: (items: ServiceItem[]) => void;
   playIndex: (index: number) => void;
   playTrack: (track: Track) => void;
@@ -45,6 +46,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
+  const [playbackError, setPlaybackError] = useState<string | null>(null);
 
   const currentItem = currentIndex >= 0 ? (queue[currentIndex] ?? null) : null;
   const currentTrack = previewTrack ?? currentItem?.track ?? null;
@@ -66,6 +68,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       const audio = audioRef.current;
       if (!audio) return;
       clearAdvanceTimer();
+      setPlaybackError(null);
 
       if (!track) {
         audio.pause();
@@ -81,39 +84,48 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       if (audio.src !== new URL(url, window.location.href).href) {
         audio.src = url;
         audio.load();
+      } else if (audio.error) {
+        audio.load();
+      } else {
+        audio.currentTime = 0;
       }
-      if (autoplay) void audio.play().catch(() => setIsPlaying(false));
+      if (autoplay) {
+        void audio.play().catch((error: unknown) => {
+          setIsPlaying(false);
+          setPlaybackError(error instanceof Error ? error.message : 'Playback could not start');
+        });
+      }
     },
     [clearAdvanceTimer],
   );
 
   const playIndex = useCallback(
     (index: number) => {
-      if (isPlaying) return;
+      if (audioRef.current && !audioRef.current.paused && !audioRef.current.ended) return;
       const item = queue[index];
       if (!item?.track) return;
       setPreviewTrack(null);
       setCurrentIndex(index);
       load(item.track, true);
     },
-    [isPlaying, queue, load],
+    [queue, load],
   );
 
   const playTrack = useCallback(
     (track: Track) => {
-      if (isPlaying) return;
+      if (audioRef.current && !audioRef.current.paused && !audioRef.current.ended) return;
       setCurrentIndex(-1);
       setPreviewTrack(track);
       load(track, true);
     },
-    [isPlaying, load],
+    [load],
   );
 
   const next = useCallback(() => {
-    if (isPlaying) return;
+    if (audioRef.current && !audioRef.current.paused && !audioRef.current.ended) return;
     const upcoming = queue.findIndex((item, index) => index > currentIndex && item.track !== null);
     if (upcoming !== -1) playIndex(upcoming);
-  }, [isPlaying, queue, currentIndex, playIndex]);
+  }, [queue, currentIndex, playIndex]);
 
   const previous = useCallback(() => {
     if (isPlaying) return;
@@ -130,7 +142,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     if (!audio || !currentTrack) return;
     if (!audio.paused) return;
     clearAdvanceTimer();
-    void audio.play().catch(() => setIsPlaying(false));
+    setPlaybackError(null);
+    if (audio.error) audio.load();
+    void audio.play().catch((error: unknown) => {
+      setIsPlaying(false);
+      setPlaybackError(error instanceof Error ? error.message : 'Playback could not start');
+    });
   }, [currentTrack, clearAdvanceTimer]);
 
   const stop = useCallback(() => {
@@ -171,6 +188,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const onPause = () => setIsPlaying(false);
     const onTime = () => setCurrentTime(audio.currentTime);
     const onMeta = () => setDuration(Number.isFinite(audio.duration) ? audio.duration : 0);
+    const onError = () => {
+      setIsPlaying(false);
+      setPlaybackError(audio.error?.message || 'Could not load the recording');
+    };
     const onEnded = () => {
       setIsPlaying(false);
       // Nothing may start on its own unless the operator opted in for this item.
@@ -182,12 +203,14 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     audio.addEventListener('pause', onPause);
     audio.addEventListener('timeupdate', onTime);
     audio.addEventListener('loadedmetadata', onMeta);
+    audio.addEventListener('error', onError);
     audio.addEventListener('ended', onEnded);
     return () => {
       audio.removeEventListener('play', onPlay);
       audio.removeEventListener('pause', onPause);
       audio.removeEventListener('timeupdate', onTime);
       audio.removeEventListener('loadedmetadata', onMeta);
+      audio.removeEventListener('error', onError);
       audio.removeEventListener('ended', onEnded);
     };
   }, [currentItem, next]);
@@ -203,6 +226,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       isPlaying,
       currentTime,
       duration,
+      playbackError,
       setQueue,
       playIndex,
       playTrack,
@@ -213,7 +237,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       seek,
     }),
     [
-      queue, currentIndex, currentItem, currentTrack, isPlaying, currentTime, duration,
+      queue, currentIndex, currentItem, currentTrack, isPlaying, currentTime, duration, playbackError,
       setQueue, playIndex, playTrack, toggle, stop, next, previous, seek,
     ],
   );

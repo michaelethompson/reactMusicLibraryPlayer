@@ -2,7 +2,7 @@ import { usePlayer } from './PlayerProvider';
 import { formatDuration, hymnReference } from '../../lib/format';
 
 export function PlayerBar() {
-  const { currentTrack, currentItem, isPlaying, currentTime, duration, toggle, stop, next, previous, seek } =
+  const { currentTrack, currentItem, isPlaying, currentTime, duration, playbackError, toggle, stop, next, previous, seek } =
     usePlayer();
 
   const hymn = currentItem?.hymn ?? currentTrack?.hymns[0] ?? null;
@@ -18,6 +18,7 @@ export function PlayerBar() {
                 .filter(Boolean)
                 .join(' · ')}
             </span>
+            {playbackError && <span className="status--error" role="alert">{playbackError}</span>}
           </>
         ) : (
           <span className="muted">Nothing loaded</span>

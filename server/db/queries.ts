@@ -231,7 +231,7 @@ export function listHymns(query: LibraryQuery = {}): Hymn[] {
       // Prefix-match each token so search feels live while typing.
       const match = term
         .split(/\s+/)
-        .map((token) => `${token.replace(/["*]/g, '')}*`)
+        .map((token) => `"${token.replace(/"/g, '""')}"*`)
         .join(' ');
       where.push(`(
         h.id IN (SELECT hymn_id FROM hymns_fts WHERE hymns_fts MATCH ?)
@@ -252,7 +252,7 @@ export function listHymns(query: LibraryQuery = {}): Hymn[] {
       ORDER BY hl.code, h.number_sort, h.number_suffix
       LIMIT ?
     `)
-    .all(...params, query.limit ?? 500) as Row[];
+    .all(...params, query.limit ?? -1) as Row[];
   return rows.map(mapHymn);
 }
 
