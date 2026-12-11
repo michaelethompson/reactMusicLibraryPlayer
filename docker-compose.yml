@@ -5,6 +5,7 @@ services:
       dockerfile: Dockerfile
     ports:
       - "8080:5174"
+    restart: unless-stopped
     environment:
       HOST: 0.0.0.0
       PORT: 5174
